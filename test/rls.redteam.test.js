@@ -16,7 +16,7 @@ async function asTenant(tenant, sql, params = []) {
   try {
     await appClient.query('SET LOCAL ROLE app_runtime');
     if (tenant) await appClient.query("SELECT set_config('app.tenant_id', $1, true)", [tenant]);
-    const result = await appClient.query(sql, params);
+    const result = params.length ? await appClient.query(sql, params) : await appClient.query(sql);
     await appClient.query('ROLLBACK');
     return result;
   } catch (error) {
@@ -31,27 +31,31 @@ beforeAll(async () => {
   await admin.connect();
   await admin.query('DROP TABLE IF EXISTS tenant_records CASCADE');
   await admin.query('DROP ROLE IF EXISTS app_test_login');
-  await admin.query("DO $ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN DROP OWNED BY app_runtime; END IF; END $;");
+  await admin.query("DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN DROP OWNED BY app_runtime; END IF; END $$;");
   await admin.query('DROP ROLE IF EXISTS app_runtime');
   const fs = await import('node:fs/promises');
   await admin.query(await fs.readFile(new URL('../sql/001_init.sql', import.meta.url), 'utf8'));
   testPassword = randomBytes(32).toString('hex');
   await admin.query(`CREATE ROLE app_test_login LOGIN NOBYPASSRLS PASSWORD '${testPassword}'`);
   await admin.query('GRANT app_runtime TO app_test_login');
-  const appUrl = new URL(process.env.DATABASE_URL); appUrl.username = 'app_test_login'; appUrl.password = testPassword; appClient = new Client({ connectionString: appUrl.toString() });
+  const appUrl = new URL(process.env.DATABASE_URL);
+  appUrl.username = 'app_test_login';
+  appUrl.password = testPassword;
+  appClient = new Client({ connectionString: appUrl.toString() });
   await appClient.connect();
   await admin.query(
     'INSERT INTO tenant_records(id, tenant_id, payload) VALUES ($1,$2,$3),($4,$5,$6)',
     [rowA, tenantA, 'A-only', rowB, tenantB, 'B-only']
   );
 });
+
 afterAll(async () => {
   if (appClient) await appClient.end();
   if (admin) {
     await admin.query('DROP TABLE IF EXISTS tenant_records CASCADE');
     await admin.query('DROP ROLE IF EXISTS app_test_login');
-    await admin.query("DO $ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN DROP OWNED BY app_runtime; END IF; END $;");
-  await admin.query('DROP ROLE IF EXISTS app_runtime');
+    await admin.query("DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN DROP OWNED BY app_runtime; END IF; END $$;");
+    await admin.query('DROP ROLE IF EXISTS app_runtime');
     await admin.end();
   }
 });
