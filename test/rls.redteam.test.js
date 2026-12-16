@@ -31,13 +31,14 @@ beforeAll(async () => {
   await admin.connect();
   await admin.query('DROP TABLE IF EXISTS tenant_records CASCADE');
   await admin.query('DROP ROLE IF EXISTS app_test_login');
-  await admin.query('DROP ROLE IF EXISTS app_runtime');
+  await admin.query('DROP OWNED BY app_runtime');
+    await admin.query('DROP ROLE IF EXISTS app_runtime');
   const fs = await import('node:fs/promises');
   await admin.query(await fs.readFile(new URL('../sql/001_init.sql', import.meta.url), 'utf8'));
   testPassword = randomBytes(32).toString('hex');
   await admin.query(`CREATE ROLE app_test_login LOGIN NOBYPASSRLS PASSWORD '${testPassword}'`);
   await admin.query('GRANT app_runtime TO app_test_login');
-  appClient = new Client({ connectionString: process.env.DATABASE_URL, user: 'app_test_login', password: testPassword });
+  const appUrl = new URL(process.env.DATABASE_URL); appUrl.username = 'app_test_login'; appUrl.password = testPassword; appClient = new Client({ connectionString: appUrl.toString() });
   await appClient.connect();
   await admin.query(
     'INSERT INTO tenant_records(id, tenant_id, payload) VALUES ($1,$2,$3),($4,$5,$6)',
