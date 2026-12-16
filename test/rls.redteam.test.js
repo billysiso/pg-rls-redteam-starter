@@ -31,8 +31,8 @@ beforeAll(async () => {
   await admin.connect();
   await admin.query('DROP TABLE IF EXISTS tenant_records CASCADE');
   await admin.query('DROP ROLE IF EXISTS app_test_login');
-  await admin.query('DROP OWNED BY app_runtime');
-    await admin.query('DROP ROLE IF EXISTS app_runtime');
+  await admin.query("DO $ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN DROP OWNED BY app_runtime; END IF; END $;");
+  await admin.query('DROP ROLE IF EXISTS app_runtime');
   const fs = await import('node:fs/promises');
   await admin.query(await fs.readFile(new URL('../sql/001_init.sql', import.meta.url), 'utf8'));
   testPassword = randomBytes(32).toString('hex');
@@ -50,7 +50,8 @@ afterAll(async () => {
   if (admin) {
     await admin.query('DROP TABLE IF EXISTS tenant_records CASCADE');
     await admin.query('DROP ROLE IF EXISTS app_test_login');
-    await admin.query('DROP ROLE IF EXISTS app_runtime');
+    await admin.query("DO $ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN DROP OWNED BY app_runtime; END IF; END $;");
+  await admin.query('DROP ROLE IF EXISTS app_runtime');
     await admin.end();
   }
 });
